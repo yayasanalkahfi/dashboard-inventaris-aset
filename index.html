@@ -204,14 +204,7 @@ let firestoreDb = null;
 const $ = id => document.getElementById(id);
 const CONFIG_KEY = "inventaris_firebase_web_config_v1";
 function readFirebaseConfig(){
-  return {
-    apiKey:$("fbApiKey").value.trim(),
-    authDomain:$("fbAuthDomain").value.trim(),
-    projectId:$("fbProjectId").value.trim(),
-    storageBucket:$("fbStorageBucket").value.trim(),
-    messagingSenderId:$("fbMessagingSenderId").value.trim(),
-    appId:$("fbAppId").value.trim()
-  };
+  return EMBEDDED_FIREBASE_CONFIG;
 }
 function showStatus(message, good=true){
   $("firebaseStatus").textContent=message;
