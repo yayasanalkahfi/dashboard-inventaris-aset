@@ -255,41 +255,80 @@ $("reloadFirebase").addEventListener("click",async()=>{
 });
 // Konfigurasi Firebase proyek inventaris aset.
 // Firebase Web API key adalah identifier aplikasi; keamanan data tetap ditentukan oleh Firestore Rules.
-const EMBEDDED_FIREBASE_CONFIG={
-  apiKey:"AIzaSyCbm7-I96BAGs6hdmLsDMNr9XZXCOp9DRw",
-  authDomain:"inventaris-aset-7d104.firebaseapp.com",
-  projectId:"inventaris-aset-7d104",
-  storageBucket:"inventaris-aset-7d104.firebasestorage.app",
-  messagingSenderId:"376015062194",
-  appId:"1:376015062194:web:6f332a2b343771cdc375ab"
-};
-const configInputMap={apiKey:"fbApiKey",authDomain:"fbAuthDomain",projectId:"fbProjectId",storageBucket:"fbStorageBucket",messagingSenderId:"fbMessagingSenderId",appId:"fbAppId"};
-Object.entries(EMBEDDED_FIREBASE_CONFIG).forEach(([k,v])=>{
-  if($(configInputMap[k]))$(configInputMap[k]).value=v;
-});
-connectFirebase();
 
-async function saveAllToFirestore(data){
-  if(!firestoreDb){showStatus("Perubahan tersimpan di browser saja. Hubungkan Firebase untuk menyinkronkan.",false);return;}
-  const places=["Cimahi","Bandung 2","Bandung 3"];
-  for(const place of places){
-    for(const kind of ["Asset Lama","Asset Baru"]){
-      const items=Array.isArray(data?.[place]?.[kind])?data[place][kind]:[];
-      const docId=norm(place)+"__"+norm(kind);
-      await setDoc(doc(firestoreDb,"inventaris_aset",docId),{
-        lokasi:place,jenisAset:kind,items,jumlah:items.length,updatedAt:serverTimestamp()
+const EMBEDDED_FIREBASE_CONFIG = {
+  apiKey: "AIzaSyCbm7-I96BAGs6hdmLsDMNr9XZXCOp9DRw",
+  authDomain: "inventaris-aset-7d104.firebaseapp.com",
+  projectId: "inventaris-aset-7d104",
+  storageBucket: "inventaris-aset-7d104.firebasestorage.app",
+  messagingSenderId: "376015062194",
+  appId: "1:376015062194:web:6f332a2b343771cdc375ab"
+};
+
+// Simpan koneksi Firestore ke variabel global agar mudah diperiksa.
+async function initializeFirebase() {
+  try {
+    const app = getApps().length
+      ? getApps()[0]
+      : initializeApp(EMBEDDED_FIREBASE_CONFIG);
+
+    firestoreDb = getFirestore(app);
+
+    showStatus("Firebase terhubung. Memuat data...");
+
+    await loadFromFirestore();
+
+    return true;
+  } catch (err) {
+    showStatus("Gagal menghubungkan Firebase: " + err.message, false);
+    console.error("Firebase initialization error:", err);
+    return false;
+  }
+}
+
+async function saveAllToFirestore(data) {
+  if (!firestoreDb) {
+    throw new Error("Firestore belum terhubung.");
+  }
+
+  const places = ["Cimahi", "Bandung 2", "Bandung 3"];
+
+  for (const place of places) {
+    for (const kind of ["Asset Lama", "Asset Baru"]) {
+      const items = Array.isArray(data?.[place]?.[kind])
+        ? data[place][kind]
+        : [];
+
+      const docId = norm(place) + "__" + norm(kind);
+
+      await setDoc(doc(firestoreDb, "inventaris_aset", docId), {
+        lokasi: place,
+        jenisAset: kind,
+        items,
+        jumlah: items.length,
+        updatedAt: serverTimestamp()
       });
     }
   }
+
   showStatus("Semua perubahan berhasil disimpan ke Firestore.");
 }
-let saveQueue=Promise.resolve();
-window.addEventListener("inventory-local-data-changed",e=>{
-  const snapshot=JSON.parse(JSON.stringify(e.detail?.data||{}));
-  saveQueue=saveQueue.then(()=>saveAllToFirestore(snapshot)).catch(err=>{
-    showStatus("Gagal menyimpan ke Firestore: "+err.message,false);
-  });
+
+let saveQueue = Promise.resolve();
+
+window.addEventListener("inventory-local-data-changed", e => {
+  const snapshot = JSON.parse(JSON.stringify(e.detail?.data || {}));
+
+  saveQueue = saveQueue
+    .then(() => saveAllToFirestore(snapshot))
+    .catch(err => {
+      showStatus("Gagal menyimpan ke Firestore: " + err.message, false);
+      console.error("Firestore save error:", err);
+    });
 });
+
+// Koneksi otomatis tanpa panel atau tombol.
+initializeFirebase();
 
 const canonicalFields=["No","Kategori Aset","Nama Barang","Tanggal Beli","Harga Beli","Status Terjual","Tanggal Jual","Posisi","Kondisi","PJ"];
 const emptyGroups=()=>({
