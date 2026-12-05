@@ -25,10 +25,110 @@ footer{color:var(--muted);font-size:12px;padding:16px 2px}
 @media(max-width:800px){main{padding:15px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stat strong{font-size:18px}.add-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.add-grid{grid-template-columns:1fr}}
 @media print{header{padding:15px}.toolbar,footer,.tabs,#syncStatus{display:none}.table-wrap{max-height:none;overflow:visible}main{padding:8px}}
+/* ===== HALAMAN LOGIN PIN ===== */
+#loginGate {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: linear-gradient(135deg, #102a43, #1769aa);
+}
+
+#loginCard {
+  width: min(100%, 390px);
+  background: white;
+  border-radius: 20px;
+  padding: 30px;
+  text-align: center;
+  box-shadow: 0 20px 60px #06182b55;
+}
+
+#loginCard h2 {
+  color: #102a43;
+  margin: 0 0 8px;
+}
+
+#loginCard p {
+  color: #627d98;
+  font-size: 13px;
+  margin-bottom: 20px;
+}
+
+#pinInput {
+  width: 100%;
+  box-sizing: border-box;
+  text-align: center;
+  font-size: 22px;
+  letter-spacing: 8px;
+  padding: 13px;
+  margin-bottom: 12px;
+}
+
+#loginSubmit {
+  width: 100%;
+  padding: 12px;
+}
+
+#loginError {
+  color: #b42318;
+  font-size: 12px;
+  margin-top: 10px;
+  min-height: 20px;
+}
+
+/* ===== TOMBOL KELUAR ===== */
+header {
+  position: relative;
+}
+
+#logoutBtn {
+  position: absolute;
+  top: 22px;
+  right: 24px;
+  background: #ffffff20;
+  color: white;
+  border: 1px solid #ffffff70;
+  padding: 9px 15px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+@media(max-width:600px) {
+  #logoutBtn {
+    top: 15px;
+    right: 15px;
+  }
+}
 </style>
 </head>
 <body>
-<header><div class="kicker">Divisi Infrastruktur</div><h1>Dashboard Inventaris Aset</h1><p class="sub">Rekap aset lama dan aset baru — Cimahi, Bandung 2, dan Bandung 3</p></header>
+<div id="loginGate">
+  <form id="loginCard">
+    <h2>Inventaris Aset</h2>
+    <p>Masukkan kode akses untuk membuka dashboard</p>
+
+    <input
+      id="pinInput"
+      type="password"
+      maxlength="6"
+      placeholder="••••••"
+      autocomplete="off"
+      required
+    >
+
+    <button id="loginSubmit" type="submit">
+      Masuk ke Dashboard
+    </button>
+
+    <div id="loginError"></div>
+  </form>
+</div>
+<header>
+<button id="logoutBtn" type="button">Keluar ↗</button>
+<div class="kicker">Divisi Infrastruktur</div><h1>Dashboard Inventaris Aset</h1><p class="sub">Rekap aset lama dan aset baru — Cimahi, Bandung 2, dan Bandung 3</p></header>
 <main>
 <div class="toolbar">
 <select id="location" aria-label="Pilih lokasi"></select>
@@ -158,6 +258,57 @@ function startRealtimeSync(){
 }
 buildTabs();render();
 try{startRealtimeSync();}catch(err){status("Gagal memulai sinkronisasi: "+err.message,true);console.error(err);}
+</script>
+<script>
+(() => {
+  const ACCESS_CODE = "asetbc";
+  const SESSION_KEY = "inventaris_pin_login";
+
+  const gate = document.getElementById("loginGate");
+  const form = document.getElementById("loginCard");
+  const input = document.getElementById("pinInput");
+  const error = document.getElementById("loginError");
+  const logout = document.getElementById("logoutBtn");
+
+  function showDashboard() {
+    gate.style.display = "none";
+  }
+
+  function showLogin() {
+    gate.style.display = "flex";
+    input.value = "";
+    error.textContent = "";
+    input.focus();
+  }
+
+  // Periksa status login
+  if (sessionStorage.getItem(SESSION_KEY) === "yes") {
+    showDashboard();
+  } else {
+    showLogin();
+  }
+
+  // Proses login
+  form.addEventListener("submit", function(e) {
+    e.preventDefault();
+
+    if (input.value === ACCESS_CODE) {
+      sessionStorage.setItem(SESSION_KEY, "yes");
+      showDashboard();
+    } else {
+      error.textContent = "Kode akses salah!";
+      input.value = "";
+      input.focus();
+    }
+  });
+
+  // Proses logout
+  logout.addEventListener("click", function() {
+    sessionStorage.removeItem(SESSION_KEY);
+    showLogin();
+  });
+
+})();
 </script>
 </body>
 </html>
