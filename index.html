@@ -79,6 +79,18 @@ function persist(){
  window.dispatchEvent(new CustomEvent("inventory-local-data-changed",{detail:{data:DATA}}));
 }
 function money(n){return typeof n==="number"?new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(n):"—"}
+function formatRupiahCell(v){
+ if(v===null||v===undefined||v==="")return "—";
+ const n=typeof v==="number"?v:Number(String(v).replace(/[^\d-]/g,""));
+ return Number.isFinite(n)?"Rp "+new Intl.NumberFormat("id-ID",{maximumFractionDigits:0}).format(n):String(v);
+}
+
+function parseRupiah(v){
+ const cleaned=String(v??"").trim().replace(/[^\d-]/g,"");
+ if(!cleaned)return null;
+ const n=Number(cleaned);
+ return Number.isFinite(n)?n:NaN;
+}
 function rows(){return DATA[loc.value][kind]||[]}
 function render(){
  const old=DATA[loc.value]["Asset Lama"], fresh=DATA[loc.value]["Asset Baru"];
@@ -93,7 +105,7 @@ function render(){
  document.getElementById("kindTag").textContent=kind;
  document.getElementById("meta").textContent=`${loc.value} • ${filtered.length} dari ${rows().length} data`;
  document.getElementById("thead").innerHTML=fields.map(f=>`<th>${esc(f)}</th>`).join("");
- document.getElementById("tbody").innerHTML=filtered.length?filtered.map(({r,i})=>"<tr>"+fields.map(f=>`<td contenteditable="true" spellcheck="false" data-index="${i}" data-field="${esc(f)}" title="Klik untuk mengedit">${esc(r[f]??"")}</td>`).join("")+"</tr>").join(""):`<tr><td class="empty" colspan="10">Tidak ada data yang cocok.</td></tr>`;
+ document.getElementById("tbody").innerHTML=filtered.length?filtered.map(({r,i})=>"<tr>"+fields.map(f=>`<td contenteditable="true" spellcheck="false" data-index="${i}" data-field="${esc(f)}" title="Klik untuk mengedit">${esc(f==="Harga Beli"?formatRupiahCell(r[f]):(r[f]??""))}</td>`).join("")+"</tr>").join(""):`<tr><td class="empty" colspan="10">Tidak ada data yang cocok.</td></tr>`;
 }
 function esc(v){return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function buildTabs(){tabs.innerHTML=["Asset Lama","Asset Baru"].map(k=>`<button class="tab ${k===kind?"active":""}" data-kind="${k}">${k}</button>`).join("");tabs.querySelectorAll("button").forEach(b=>b.onclick=()=>{kind=b.dataset.kind;buildTabs();render()})}
@@ -101,7 +113,13 @@ document.getElementById("tbody").addEventListener("blur",e=>{
  const cell=e.target.closest("td[contenteditable=true]");if(!cell)return;
  const idx=Number(cell.dataset.index), field=cell.dataset.field;
  let val=cell.textContent.trim();
- if(field==="Harga Beli"||field==="No"){val=val===""?null:(Number(val.replace(/[^\d,-]/g,"").replace(",", ".")));if(!Number.isFinite(val)){alert("Masukkan angka yang valid.");render();return;}}
+ if(field==="Harga Beli"){
+ val=parseRupiah(val);
+ if(Number.isNaN(val)){alert("Masukkan harga yang valid.");render();return;}
+}else if(field==="No"){
+ val=val===""?null:Number(val);
+ if(val!==null&&!Number.isFinite(val)){alert("Masukkan angka yang valid.");render();return;}
+}
  rows()[idx][field]=val===""?null:val;persist();render();
 },true);
 loc.onchange=render;document.getElementById("search").oninput=render;
@@ -109,14 +127,27 @@ document.getElementById("print").onclick=()=>window.print();
 
 const addPanel=document.getElementById("addPanel"), addFields=document.getElementById("addFields");
 function makeAddForm(){
- addFields.innerHTML=fields.filter(f=>f!=="No").map(f=>`<label>${esc(f)}${f==="Kategori Aset"?`<input data-add="${esc(f)}" placeholder="Contoh: Elektronik">`:f==="Harga Beli"?`<input data-add="${esc(f)}" type="number" min="0" step="1" placeholder="0">`:f==="Status Terjual"?`<select data-add="${esc(f)}"><option value="">— Pilih —</option><option>Belum Terjual</option><option>Terjual</option></select>`:`<input data-add="${esc(f)}" placeholder="Isi ${esc(f.toLowerCase())}">`}</label>`).join("");
+ addFields.innerHTML=fields.filter(f=>f!=="No").map(f=>`<label>${esc(f)}${f==="Kategori Aset"?`<input data-add="${esc(f)}" placeholder="Contoh: Elektronik">`:f==="Harga Beli"?`<input data-add="${esc(f)}" type="text" inputmode="numeric" placeholder="Rp 0">`:f==="Status Terjual"?`<select data-add="${esc(f)}"><option value="">— Pilih —</option><option>Belum Terjual</option><option>Terjual</option></select>`:`<input data-add="${esc(f)}" placeholder="Isi ${esc(f.toLowerCase())}">`}</label>`).join("");
 }
 document.getElementById("addAsset").onclick=()=>{makeAddForm();addPanel.style.display="block";addPanel.scrollIntoView({behavior:"smooth",block:"start"})};
 document.getElementById("cancelAdd").onclick=()=>addPanel.style.display="none";
 document.getElementById("saveAsset").onclick=()=>{
  const item={};fields.forEach(f=>item[f]=null);
  item.No=rows().reduce((m,r)=>Math.max(m,Number(r.No)||0),0)+1;
- addFields.querySelectorAll("[data-add]").forEach(el=>{let v=el.value.trim();if(el.dataset.add==="Harga Beli")v=v===""?null:Number(v);item[el.dataset.add]=v===""?null:v;});
+ for(const el of addFields.querySelectorAll("[data-add]")){
+ let v=el.value.trim();
+
+ if(el.dataset.add==="Harga Beli"){
+  v=parseRupiah(v);
+  if(Number.isNaN(v)){
+   alert("Harga beli harus berupa angka.");
+   el.focus();
+   return;
+  }
+ }
+
+ item[el.dataset.add]=v===""?null:v;
+}
  if(!item["Nama Barang"]){alert("Nama Barang wajib diisi.");return;}
  rows().push(item);persist();addPanel.style.display="none";render();
 };
