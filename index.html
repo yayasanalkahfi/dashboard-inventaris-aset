@@ -47,23 +47,6 @@ td[contenteditable="true"]:focus{box-shadow:inset 0 0 0 2px #4c9be8;background:#
 <select id="location"></select><input id="search" placeholder="Cari nama barang, kategori, posisi, kondisi, atau PJ…">
 <button id="importBtn">Impor ke Firebase</button><input id="importFile" type="file" accept=".xlsx,.xls,.json" hidden><button id="addAsset">＋ Tambah Aset</button><button class="secondary" id="backup">Backup Data</button><button class="secondary" id="restoreBtn">Pulihkan Cadangan</button><input id="restoreFile" type="file" accept=".json,application/json" hidden><button class="secondary" id="export">Export Excel (.xlsx)</button><button class="secondary" id="print">Cetak / PDF</button>
 </div>
-<section class="panel" style="margin-bottom:18px;padding:18px">
-<h2 style="margin:0 0 6px;color:var(--navy)">Koneksi Firebase Firestore</h2>
-<p style="margin:0 0 12px;color:var(--muted);font-size:12px">Isi konfigurasi aplikasi web Firebase. Nilai konfigurasi dapat ditemukan di Firebase Console → Project settings → Your apps.</p>
-<div class="add-grid" id="firebaseConfigFields">
-<label>API Key<input id="fbApiKey" placeholder="AIza..."></label>
-<label>Auth Domain<input id="fbAuthDomain" placeholder="project-id.firebaseapp.com"></label>
-<label>Project ID<input id="fbProjectId" placeholder="project-id"></label>
-<label>Storage Bucket<input id="fbStorageBucket" placeholder="project-id.firebasestorage.app"></label>
-<label>Messaging Sender ID<input id="fbMessagingSenderId" placeholder="angka sender ID"></label>
-<label>App ID<input id="fbAppId" placeholder="1:...:web:..."></label>
-</div>
-<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px">
-<button id="connectFirebase">Hubungkan Firebase</button>
-<span id="firebaseStatus" class="meta">Belum terhubung</span>
-</div>
-<p style="margin:10px 0 0;color:var(--muted);font-size:12px">Impor akan menyimpan data ke koleksi <b>inventaris_aset</b>, berupa maksimal enam dokumen (lokasi × jenis aset). Setiap impor mengganti isi dokumen kelompok yang diimpor.</p>
-</section>
 <section class="panel" id="addPanel" style="display:none;margin-bottom:18px;padding:18px">
 <h2 style="margin:0 0 12px;color:var(--navy)">Tambah Aset Baru</h2>
 <div class="add-grid" id="addFields"></div>
