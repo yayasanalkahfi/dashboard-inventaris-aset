@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dashboard Inventaris Aset</title>
+<style>
+:root{--navy:#102a43;--blue:#1769aa;--sky:#eaf3fb;--ink:#243b53;--muted:#627d98;--line:#d9e2ec;--bg:#f4f7fb;--white:#fff;--green:#16856b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+header{background:linear-gradient(120deg,#102a43,#1769aa);color:#fff;padding:30px max(22px,calc((100% - 1440px)/2))}
+.kicker{font-size:11px;letter-spacing:2px;text-transform:uppercase;opacity:.75;font-weight:700}
+h1{font-size:clamp(24px,4vw,34px);margin:5px 0}.sub{opacity:.82;margin:0}
+main{max-width:1440px;margin:auto;padding:24px}
+.toolbar,.panel,.stat{background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 5px 18px #102a4308}
+.toolbar{padding:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:18px}
+button,select,input{font:inherit}button{border:0;border-radius:9px;padding:10px 15px;background:var(--blue);color:#fff;font-weight:650;cursor:pointer}
+button.secondary{background:#eaf1f8;color:var(--navy)}button:hover{filter:brightness(.96)}
+select,input{border:1px solid var(--line);border-radius:9px;padding:10px 12px;background:#fff;color:var(--ink)}
+#search{flex:1;min-width:210px}.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.stat{padding:16px}.stat small{display:block;color:var(--muted);font-weight:600}.stat strong{display:block;font-size:22px;margin-top:5px;color:var(--navy)}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}.tab{background:#e7eef6;color:#29445e}.tab.active{background:var(--navy);color:#fff}
+.panel{overflow:hidden}.panel-head{padding:17px 18px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.panel-head h2{font-size:17px;margin:0;color:var(--navy)}.meta{color:var(--muted);font-size:12px}
+.table-wrap{overflow:auto;max-height:68vh}table{width:100%;border-collapse:collapse;min-width:1050px}
+th{position:sticky;top:0;background:#edf4fa;color:#31516e;text-align:left;font-size:12px;white-space:nowrap;z-index:1}
+th,td{padding:11px 12px;border-bottom:1px solid #edf1f5}td{vertical-align:top}tbody tr:hover{background:#f7fbff}
+td:nth-child(1),td:nth-child(5){white-space:nowrap}td:nth-child(3){min-width:280px}
+.pill{display:inline-block;padding:3px 8px;border-radius:20px;background:#e9f5f1;color:#13745e;font-size:11px;font-weight:700}
+.empty{padding:35px;text-align:center;color:var(--muted)}
+footer{color:var(--muted);font-size:12px;padding:16px 2px}
+@media(max-width:800px){main{padding:15px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stat strong{font-size:18px}}
+@media print{header{padding:15px} .toolbar,footer,.tabs{display:none}.table-wrap{max-height:none;overflow:visible}main{padding:8px}}
+
+.add-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.add-grid label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--muted);font-weight:650}
+.add-grid input,.add-grid select{width:100%}
+td[contenteditable="true"]{background:#fffdf2;outline:none;cursor:text;min-width:90px}
+td[contenteditable="true"]:focus{box-shadow:inset 0 0 0 2px #4c9be8;background:#fff}
+.edit-hint{padding:9px 14px;background:#fff8df;color:#775d12;font-size:12px;border-bottom:1px solid #f1e4b7}
+@media(max-width:800px){.add-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.add-grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><div class="kicker">Manajemen Data • Inventaris</div><h1>Dashboard Inventaris Aset</h1><p class="sub">Rekap aset lama dan aset baru — Cimahi, Bandung 2, dan Bandung 3</p></header>
+<main>
+<div class="toolbar">
+<select id="location"></select><input id="search" placeholder="Cari nama barang, kategori, posisi, kondisi, atau PJ…">
+<button id="importBtn">Impor ke Firebase</button><input id="importFile" type="file" accept=".xlsx,.xls,.json" hidden><button id="addAsset">＋ Tambah Aset</button><button class="secondary" id="backup">Backup Data</button><button class="secondary" id="restoreBtn">Pulihkan Cadangan</button><input id="restoreFile" type="file" accept=".json,application/json" hidden><button class="secondary" id="export">Export Excel (.xlsx)</button><button class="secondary" id="print">Cetak / PDF</button>
+</div>
+<section class="panel" style="margin-bottom:18px;padding:18px">
+<h2 style="margin:0 0 6px;color:var(--navy)">Koneksi Firebase Firestore</h2>
+<p style="margin:0 0 12px;color:var(--muted);font-size:12px">Isi konfigurasi aplikasi web Firebase. Nilai konfigurasi dapat ditemukan di Firebase Console → Project settings → Your apps.</p>
+<div class="add-grid" id="firebaseConfigFields">
+<label>API Key<input id="fbApiKey" placeholder="AIza..."></label>
+<label>Auth Domain<input id="fbAuthDomain" placeholder="project-id.firebaseapp.com"></label>
+<label>Project ID<input id="fbProjectId" placeholder="project-id"></label>
+<label>Storage Bucket<input id="fbStorageBucket" placeholder="project-id.firebasestorage.app"></label>
+<label>Messaging Sender ID<input id="fbMessagingSenderId" placeholder="angka sender ID"></label>
+<label>App ID<input id="fbAppId" placeholder="1:...:web:..."></label>
+</div>
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px">
+<button id="connectFirebase">Hubungkan Firebase</button>
+<span id="firebaseStatus" class="meta">Belum terhubung</span>
+</div>
+<p style="margin:10px 0 0;color:var(--muted);font-size:12px">Impor akan menyimpan data ke koleksi <b>inventaris_aset</b>, berupa maksimal enam dokumen (lokasi × jenis aset). Setiap impor mengganti isi dokumen kelompok yang diimpor.</p>
+</section>
+<section class="panel" id="addPanel" style="display:none;margin-bottom:18px;padding:18px">
+<h2 style="margin:0 0 12px;color:var(--navy)">Tambah Aset Baru</h2>
+<div class="add-grid" id="addFields"></div>
+<div style="display:flex;gap:8px;margin-top:14px"><button id="saveAsset">Simpan Aset</button><button class="secondary" id="cancelAdd">Batal</button></div>
+</section>
+<section class="stats">
+<div class="stat"><small>Total aset ditampilkan</small><strong id="count">0</strong></div>
+<div class="stat"><small>Total nilai perolehan</small><strong id="value">Rp0</strong></div>
+<div class="stat"><small>Asset Lama</small><strong id="oldCount">0</strong></div>
+<div class="stat"><small>Asset Baru</small><strong id="newCount">0</strong></div>
+</section>
+<div class="tabs" id="tabs"></div>
+<section class="panel">
+<div class="panel-head"><div><h2 id="tableTitle">Daftar Aset</h2><div class="meta" id="meta"></div></div><span class="pill" id="kindTag"></span></div>
+<div class="edit-hint">Mode edit aktif: klik sel tabel untuk mengubah isi. Perubahan manual tersimpan di browser ini. Gunakan impor untuk mengirim data ke Firestore.</div><div class="table-wrap"><table><thead><tr id="thead"></tr></thead><tbody id="tbody"></tbody></table></div>
+</section>
+<footer>Data ditampilkan berdasarkan isi workbook sumber. Nilai, ejaan, tanggal, dan keterangan dipertahankan; kolom diseragamkan agar lebih mudah dicari dan dikelola. Baris kosong tidak ditampilkan.</footer>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script>
+const INITIAL_DATA={"Cimahi":{"Asset Lama":[],"Asset Baru":[]},"Bandung 2":{"Asset Lama":[],"Asset Baru":[]},"Bandung 3":{"Asset Lama":[],"Asset Baru":[]}};
+const STORAGE_KEY="dashboard_inventaris_aset_v3_empty";
+const fields=["No","Kategori Aset","Nama Barang","Tanggal Beli","Harga Beli","Status Terjual","Tanggal Jual","Posisi","Kondisi","PJ"];
+let DATA=INITIAL_DATA;
+try{const saved=localStorage.getItem(STORAGE_KEY);if(saved){const parsed=JSON.parse(saved);if(parsed&&typeof parsed==="object")DATA=parsed}}catch(e){}
+let kind="Asset Lama";
+const loc=document.getElementById("location"), tabs=document.getElementById("tabs");
+Object.keys(DATA).forEach(n=>{let o=document.createElement("option");o.value=n;o.textContent=n;loc.appendChild(o)});
+function persist(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(DATA));}catch(e){alert("Penyimpanan browser penuh/tidak tersedia. Segera buat backup data.");}}
+function money(n){return typeof n==="number"?new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(n):"—"}
+function rows(){return DATA[loc.value][kind]||[]}
+function render(){
+ const old=DATA[loc.value]["Asset Lama"], fresh=DATA[loc.value]["Asset Baru"];
+ const q=document.getElementById("search").value.toLowerCase().trim();
+ const filtered=rows().map((r,i)=>({r,i})).filter(x=>fields.some(f=>String(x.r[f]??"").toLowerCase().includes(q)));
+ const all=[...old,...fresh], total=all.reduce((s,r)=>s+(typeof r["Harga Beli"]==="number"?r["Harga Beli"]:Number(r["Harga Beli"])||0),0);
+ document.getElementById("count").textContent=all.length.toLocaleString("id-ID");
+ document.getElementById("value").textContent=money(total);
+ document.getElementById("oldCount").textContent=old.length.toLocaleString("id-ID");
+ document.getElementById("newCount").textContent=fresh.length.toLocaleString("id-ID");
+ document.getElementById("tableTitle").textContent="Daftar "+kind;
+ document.getElementById("kindTag").textContent=kind;
+ document.getElementById("meta").textContent=`${loc.value} • ${filtered.length} dari ${rows().length} data`;
+ document.getElementById("thead").innerHTML=fields.map(f=>`<th>${esc(f)}</th>`).join("");
+ document.getElementById("tbody").innerHTML=filtered.length?filtered.map(({r,i})=>"<tr>"+fields.map(f=>`<td contenteditable="true" spellcheck="false" data-index="${i}" data-field="${esc(f)}" title="Klik untuk mengedit">${esc(r[f]??"")}</td>`).join("")+"</tr>").join(""):`<tr><td class="empty" colspan="10">Tidak ada data yang cocok.</td></tr>`;
+}
+function esc(v){return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function buildTabs(){tabs.innerHTML=["Asset Lama","Asset Baru"].map(k=>`<button class="tab ${k===kind?"active":""}" data-kind="${k}">${k}</button>`).join("");tabs.querySelectorAll("button").forEach(b=>b.onclick=()=>{kind=b.dataset.kind;buildTabs();render()})}
+document.getElementById("tbody").addEventListener("blur",e=>{
+ const cell=e.target.closest("td[contenteditable=true]");if(!cell)return;
+ const idx=Number(cell.dataset.index), field=cell.dataset.field;
+ let val=cell.textContent.trim();
+ if(field==="Harga Beli"||field==="No"){val=val===""?null:(Number(val.replace(/[^\d,-]/g,"").replace(",", ".")));if(!Number.isFinite(val)){alert("Masukkan angka yang valid.");render();return;}}
+ rows()[idx][field]=val===""?null:val;persist();render();
+},true);
+loc.onchange=render;document.getElementById("search").oninput=render;
+document.getElementById("print").onclick=()=>window.print();
+
+const addPanel=document.getElementById("addPanel"), addFields=document.getElementById("addFields");
+function makeAddForm(){
+ addFields.innerHTML=fields.filter(f=>f!=="No").map(f=>`<label>${esc(f)}${f==="Kategori Aset"?`<input data-add="${esc(f)}" placeholder="Contoh: Elektronik">`:f==="Harga Beli"?`<input data-add="${esc(f)}" type="number" min="0" step="1" placeholder="0">`:f==="Status Terjual"?`<select data-add="${esc(f)}"><option value="">— Pilih —</option><option>Belum Terjual</option><option>Terjual</option></select>`:`<input data-add="${esc(f)}" placeholder="Isi ${esc(f.toLowerCase())}">`}</label>`).join("");
+}
+document.getElementById("addAsset").onclick=()=>{makeAddForm();addPanel.style.display="block";addPanel.scrollIntoView({behavior:"smooth",block:"start"})};
+document.getElementById("cancelAdd").onclick=()=>addPanel.style.display="none";
+document.getElementById("saveAsset").onclick=()=>{
+ const item={};fields.forEach(f=>item[f]=null);
+ item.No=rows().reduce((m,r)=>Math.max(m,Number(r.No)||0),0)+1;
+ addFields.querySelectorAll("[data-add]").forEach(el=>{let v=el.value.trim();if(el.dataset.add==="Harga Beli")v=v===""?null:Number(v);item[el.dataset.add]=v===""?null:v;});
+ if(!item["Nama Barang"]){alert("Nama Barang wajib diisi.");return;}
+ rows().push(item);persist();addPanel.style.display="none";render();
+};
+document.getElementById("backup").onclick=()=>{
+ const blob=new Blob([JSON.stringify({format:"inventaris-aset-backup-v1",createdAt:new Date().toISOString(),data:DATA},null,2)],{type:"application/json"});
+ const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="Backup_Inventaris_Aset_"+new Date().toISOString().slice(0,10)+".json";a.click();URL.revokeObjectURL(a.href);
+};
+document.getElementById("restoreBtn").onclick=()=>document.getElementById("restoreFile").click();
+document.getElementById("restoreFile").onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ try{
+  const backup=JSON.parse(await file.text()), candidate=backup.data||backup;
+  if(!candidate||typeof candidate!=="object"||!Object.keys(candidate).length)throw new Error("Struktur cadangan tidak dikenali.");
+  for(const place of Object.keys(candidate)){if(!candidate[place]||!Array.isArray(candidate[place]["Asset Lama"])||!Array.isArray(candidate[place]["Asset Baru"]))throw new Error("Format data lokasi tidak sesuai.");}
+  if(!confirm("Pulihkan cadangan akan mengganti seluruh data yang sedang tersimpan. Lanjutkan?"))return;
+  DATA=candidate;localStorage.setItem(STORAGE_KEY,JSON.stringify(DATA));
+  loc.innerHTML="";Object.keys(DATA).forEach(n=>{let o=document.createElement("option");o.value=n;o.textContent=n;loc.appendChild(o)});
+  render();alert("Cadangan berhasil dipulihkan.");
+ }catch(err){alert("Gagal memulihkan cadangan: "+err.message)}
+ finally{e.target.value="";}
+};
+document.getElementById("export").onclick=()=>{
+ if(!window.XLSX){alert("Pustaka Excel belum termuat. Periksa koneksi internet lalu coba lagi.");return}
+ const book=XLSX.utils.book_new();
+ for(const [place,groups] of Object.entries(DATA)){
+  for(const [type,list] of Object.entries(groups)){
+   const sheet=XLSX.utils.json_to_sheet(list,{header:fields});
+   sheet["!cols"]=[{wch:7},{wch:22},{wch:55},{wch:18},{wch:18},{wch:18},{wch:18},{wch:22},{wch:24},{wch:22}];
+   XLSX.utils.book_append_sheet(book,sheet,(place+" "+(type==="Asset Lama"?"Lama":"Baru")).slice(0,31));
+  }
+ }
+ XLSX.writeFile(book,"Rekap_Inventaris_Aset.xlsx");
+};
+window.addEventListener("inventory-firestore-imported",e=>{
+  DATA=e.detail.data;
+  persist();
+  loc.value=Object.keys(DATA)[0]||"Cimahi";
+  render();
+});
+buildTabs();render();
+</script>
+
+<script type="module">
+import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+import { getFirestore, doc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+
+let firestoreDb = null;
+const $ = id => document.getElementById(id);
+function readFirebaseConfig(){
+  return {
+    apiKey:$("fbApiKey").value.trim(),
+    authDomain:$("fbAuthDomain").value.trim(),
+    projectId:$("fbProjectId").value.trim(),
+    storageBucket:$("fbStorageBucket").value.trim(),
+    messagingSenderId:$("fbMessagingSenderId").value.trim(),
+    appId:$("fbAppId").value.trim()
+  };
+}
+$("connectFirebase").addEventListener("click", async()=>{
+  const cfg=readFirebaseConfig();
+  if(Object.values(cfg).some(v=>!v)){ $("firebaseStatus").textContent="Lengkapi semua kolom konfigurasi."; return; }
+  try{
+    const app=getApps().length?getApps()[0]:initializeApp(cfg);
+    firestoreDb=getFirestore(app);
+    // Test the initialized client; actual access is checked when writing.
+    $("firebaseStatus").textContent="Firebase siap. Siap menerima impor.";
+    $("firebaseStatus").style.color="#16856b";
+  }catch(err){
+    $("firebaseStatus").textContent="Gagal menghubungkan: "+err.message;
+    $("firebaseStatus").style.color="#b42318";
+  }
+});
+
+const canonicalFields=["No","Kategori Aset","Nama Barang","Tanggal Beli","Harga Beli","Status Terjual","Tanggal Jual","Posisi","Kondisi","PJ"];
+const emptyGroups=()=>({
+  "Cimahi":{"Asset Lama":[],"Asset Baru":[]},
+  "Bandung 2":{"Asset Lama":[],"Asset Baru":[]},
+  "Bandung 3":{"Asset Lama":[],"Asset Baru":[]}
+});
+const norm=v=>String(v??"").toLowerCase().replace(/[^a-z0-9]/g,"");
+function locateHeader(rows, offset=0){
+  for(let r=0;r<Math.min(rows.length,20);r++){
+    const vals=(rows[r]||[]).slice(offset,offset+10).map(norm);
+    if(vals.includes("namabarang")) return r;
+  }
+  return -1;
+}
+function rowsFromBlock(matrix, offset, headerRow){
+  if(headerRow<0)return [];
+  const header=(matrix[headerRow]||[]).slice(offset,offset+10).map(norm);
+  const map={};
+  canonicalFields.forEach(f=>map[f]=header.indexOf(norm(f)));
+  if(map["Nama Barang"]<0)return [];
+  const out=[];
+  for(let r=headerRow+1;r<matrix.length;r++){
+    const line=matrix[r]||[];
+    const item={};
+    canonicalFields.forEach(f=>{
+      const ix=map[f]; item[f]=ix<0?null:(line[offset+ix]??null);
+    });
+    if(item["Nama Barang"]!==null && String(item["Nama Barang"]).trim()!==""){
+      if(typeof item["Harga Beli"]==="string"){
+        const n=Number(item["Harga Beli"].replace(/[^\d,.-]/g,"").replace(/\./g,"").replace(",","."));
+        if(Number.isFinite(n))item["Harga Beli"]=n;
+      }
+      out.push(item);
+    }
+  }
+  return out;
+}
+function parseWorkbook(file){
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onerror=()=>reject(new Error("File tidak dapat dibaca."));
+    reader.onload=()=>{
+      try{
+        const bytes=new Uint8Array(reader.result);
+        const book=window.XLSX.read(bytes,{type:"array",cellDates:false});
+        const result=emptyGroups();
+        const locationNames=["Cimahi","Bandung 2","Bandung 3"];
+        let recognized=0;
+        for(const sheetName of book.SheetNames){
+          const matrix=window.XLSX.utils.sheet_to_json(book.Sheets[sheetName],{header:1,defval:null,raw:true});
+          const sheetNorm=norm(sheetName);
+          // Exported workbook: one sheet per location and asset type.
+          let place=locationNames.find(n=>sheetNorm.includes(norm(n)));
+          if(place){
+            const kind=sheetNorm.includes("baru")?"Asset Baru":sheetNorm.includes("lama")?"Asset Lama":null;
+            if(kind){
+              const hr=locateHeader(matrix,0);
+              if(hr>=0){result[place][kind]=rowsFromBlock(matrix,0,hr);recognized++;}
+              continue;
+            }
+            // Original source workbook: two side-by-side tables (A:J and K:T).
+            const leftHeader=locateHeader(matrix,0);
+            const rightHeader=locateHeader(matrix,10);
+            if(leftHeader>=0){result[place]["Asset Lama"]=rowsFromBlock(matrix,0,leftHeader);recognized++;}
+            if(rightHeader>=0){result[place]["Asset Baru"]=rowsFromBlock(matrix,10,rightHeader);recognized++;}
+          }
+        }
+        if(!recognized)throw new Error("Tidak menemukan sheet/kolom aset yang dikenali. Gunakan workbook dengan sheet Cimahi, Bandung 2, Bandung 3 (format sumber) atau enam sheet hasil ekspor.");
+        resolve(result);
+      }catch(e){reject(e);}
+    };
+    reader.readAsArrayBuffer(file);
+  });
+}
+$("importBtn").addEventListener("click",()=>{
+  if(!firestoreDb){alert("Hubungkan Firebase terlebih dahulu dengan mengisi konfigurasi.");return;}
+  $("importFile").click();
+});
+$("importFile").addEventListener("change",async e=>{
+  const file=e.target.files?.[0];if(!file)return;
+  const btn=$("importBtn");btn.disabled=true;btn.textContent="Mengimpor…";
+  try{
+    let imported;
+    if(file.name.toLowerCase().endsWith(".json")){
+      const raw=JSON.parse(await file.text());
+      imported=raw.data||raw;
+      for(const p of Object.keys(imported)){
+        if(!imported[p]||!Array.isArray(imported[p]["Asset Lama"])||!Array.isArray(imported[p]["Asset Baru"]))throw new Error("Format JSON bukan backup inventaris yang sesuai.");
+      }
+    }else{
+      imported=await parseWorkbook(file);
+    }
+    const groups=[];
+    for(const place of Object.keys(imported)){
+      for(const kind of ["Asset Lama","Asset Baru"]){
+        if(Array.isArray(imported[place][kind])){
+          groups.push({place,kind,items:imported[place][kind]});
+        }
+      }
+    }
+    if(!groups.length)throw new Error("Tidak ada kelompok data yang bisa diimpor.");
+    if(!confirm(`Data dari ${file.name} akan ditulis ke Firestore (${groups.length} kelompok). Kelompok yang diimpor akan menggantikan data lama di Firestore. Lanjutkan?`))return;
+    for(const g of groups){
+      const docId=norm(g.place)+"__"+norm(g.kind);
+      await setDoc(doc(firestoreDb,"inventaris_aset",docId),{
+        lokasi:g.place,
+        jenisAset:g.kind,
+        items:g.items,
+        jumlah:g.items.length,
+        updatedAt:serverTimestamp()
+      });
+    }
+    // Reflect the imported dataset in this page and its local cache.
+    const fresh=emptyGroups();
+    for(const g of groups)fresh[g.place][g.kind]=g.items;
+    window.__inventoryImportedData=fresh;
+    $("firebaseStatus").textContent=`Impor berhasil: ${groups.length} kelompok data tersimpan di Firestore.`;
+    $("firebaseStatus").style.color="#16856b";
+    alert(`Berhasil mengimpor ${groups.reduce((n,g)=>n+g.items.length,0)} aset ke Firebase Firestore.`);
+    // Ask the classic dashboard script to update its in-memory data.
+    window.dispatchEvent(new CustomEvent("inventory-firestore-imported",{detail:{data:fresh}}));
+  }catch(err){
+    $("firebaseStatus").textContent="Impor gagal: "+err.message;
+    $("firebaseStatus").style.color="#b42318";
+    alert("Impor gagal: "+err.message);
+  }finally{
+    btn.disabled=false;btn.textContent="Impor ke Firebase";e.target.value="";
+  }
+});
+</script>
+
+</body></html>
