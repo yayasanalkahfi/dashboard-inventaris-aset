@@ -337,12 +337,24 @@ function calculateNetValue(item) {
     .trim()
     .toLowerCase();
 
-  // Aset terjual atau rusak memiliki nilai setelah penyusutan Rp0.
-  if (statusTerjual === "terjual" || kondisiAset === "rusak") {
+  const price = parseRupiah(item["Harga Beli"]);
+
+  const residual = Math.min(
+    price,
+    Math.max(0, parseRupiah(item["Nilai Residu"]))
+  );
+
+  // Jika sudah terjual, nilai menjadi nol.
+  if (statusTerjual === "terjual") {
     return 0;
   }
 
-  const price = parseRupiah(item["Harga Beli"]);
+  // Jika rusak, nilai menjadi sebesar nilai residu.
+  if (kondisiAset === "rusak") {
+    return residual;
+  }
+
+  // Kondisi lainnya mengikuti perhitungan penyusutan normal.
   const depreciation = calculateDepreciation(item);
 
   return Math.max(0, price - depreciation);
