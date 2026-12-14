@@ -328,6 +328,17 @@ function calculateDepreciation(item) {
 }
 
 function calculateNetValue(item) {
+
+  // Jika aset sudah terjual, nilai setelah penyusutan = 0.
+  const statusTerjual = String(item["Status Terjual"] ?? "")
+    .trim()
+    .toLowerCase();
+
+  if (statusTerjual === "terjual") {
+    return 0;
+  }
+
+  // Jika belum terjual, hitung seperti biasa.
   const price = parseRupiah(item["Harga Beli"]);
   const depreciation = calculateDepreciation(item);
 
