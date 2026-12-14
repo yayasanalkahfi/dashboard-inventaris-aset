@@ -13,7 +13,7 @@ main{max-width:1440px;margin:auto;padding:24px}.toolbar,.panel,.stat{background:
 .toolbar{padding:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:18px}
 button,select,input{font:inherit}button{border:0;border-radius:9px;padding:10px 15px;background:var(--blue);color:#fff;font-weight:650;cursor:pointer}button.secondary{background:#eaf1f8;color:var(--navy)}button:disabled{opacity:.55;cursor:wait}
 select,input{border:1px solid var(--line);border-radius:9px;padding:10px 12px;background:#fff;color:var(--ink)}#search{flex:1;min-width:210px}
-.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}.stat{padding:16px}.stat small{display:block;color:var(--muted);font-weight:600}.stat strong{display:block;font-size:22px;margin-top:5px;color:var(--navy)}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:18px}.stat{padding:16px}.stat small{display:block;color:var(--muted);font-weight:600}.stat strong{display:block;font-size:22px;margin-top:5px;color:var(--navy)}
 .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}.tab{background:#e7eef6;color:#29445e}.tab.active{background:var(--navy);color:#fff}
 .panel{overflow:hidden}.panel-head{padding:17px 18px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.panel-head h2{font-size:17px;margin:0;color:var(--navy)}.meta{color:var(--muted);font-size:12px}
 .table-wrap{overflow:auto;max-height:68vh}table{width:100%;border-collapse:collapse;min-width:1050px}th{position:sticky;top:0;background:#edf4fa;color:#31516e;text-align:left;font-size:12px;white-space:nowrap;z-index:1}th,td{padding:11px 12px;border-bottom:1px solid #edf1f5}td{vertical-align:top}tbody tr:hover{background:#f7fbff}td:nth-child(1),td:nth-child(5){white-space:nowrap}td:nth-child(3){min-width:280px}
@@ -144,10 +144,35 @@ header {
 <div style="display:flex;gap:8px;margin-top:14px"><button id="saveAsset">Simpan Aset</button><button class="secondary" id="cancelAdd">Batal</button></div>
 </section>
 <section class="stats">
-<div class="stat"><small>Total aset ditampilkan</small><strong id="count">0</strong></div>
-<div class="stat"><small>Total nilai perolehan</small><strong id="value">Rp0</strong></div>
-<div class="stat"><small>Asset Lama</small><strong id="oldCount">0</strong></div>
-<div class="stat"><small>Asset Baru</small><strong id="newCount">0</strong></div>
+  <div class="stat">
+    <small>Total aset ditampilkan</small>
+    <strong id="count">0</strong>
+  </div>
+
+  <div class="stat">
+    <small>Total nilai perolehan</small>
+    <strong id="value">Rp0</strong>
+  </div>
+
+  <div class="stat">
+    <small>Total penyusutan</small>
+    <strong id="totalDepreciation">Rp0</strong>
+  </div>
+
+  <div class="stat">
+    <small>Total nilai setelah penyusutan</small>
+    <strong id="totalNetValue">Rp0</strong>
+  </div>
+
+  <div class="stat">
+    <small>Asset Lama</small>
+    <strong id="oldCount">0</strong>
+  </div>
+
+  <div class="stat">
+    <small>Asset Baru</small>
+    <strong id="newCount">0</strong>
+  </div>
 </section>
 <div class="tabs" id="tabs"></div>
 <section class="panel"><div class="panel-head"><div><h2 id="tableTitle">Daftar Aset</h2><div class="meta" id="meta"></div></div><span class="pill" id="kindTag"></span></div>
@@ -172,7 +197,30 @@ const db = getFirestore(app);
 const $ = id => document.getElementById(id);
 const places = ["Cimahi","Bandung 2","Bandung 3"];
 const kinds = ["Asset Lama","Asset Baru"];
-const fields = ["No","Kategori Aset","Nama Barang","Tanggal Beli","Harga Beli","Status Terjual","Tanggal Jual","Posisi","Kondisi","PJ"];
+const fields = [
+  "No",
+  "Kategori Aset",
+  "Nama Barang",
+  "Tanggal Beli",
+  "Harga Beli",
+  "Masa Manfaat (Tahun)",
+  "Status Terjual",
+  "Tanggal Jual",
+  "Posisi",
+  "Kondisi",
+  "PJ"
+];
+
+const calculatedFields = [
+  "Penyusutan",
+  "Harga Setelah Penyusutan"
+];
+
+const displayFields = [
+  ...fields.slice(0, 6),
+  ...calculatedFields,
+  ...fields.slice(6)
+];
 const norm = v => String(v ?? "").toLowerCase().replace(/[^a-z0-9]/g,"");
 const docId = (place,kind) => norm(place)+"__"+norm(kind);
 const emptyData = () => Object.fromEntries(places.map(p=>[p,{"Asset Lama":[],"Asset Baru":[]}]));
@@ -186,17 +234,138 @@ function parseRupiah(v){const s=String(v??"").trim().replace(/[^\d-]/g,"");if(!s
 function formatRupiah(v){if(v===null||v===undefined||v==="")return "—";const n=typeof v==="number"?v:Number(String(v).replace(/[^\d-]/g,""));return Number.isFinite(n)?"Rp "+new Intl.NumberFormat("id-ID",{maximumFractionDigits:0}).format(n):String(v);}
 function money(n){return new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(n);}
 function rows(){return DATA[loc.value][kind]||[];}
+// Mengubah tanggal pembelian menjadi objek Date.
+function parsePurchaseDate(value) {
+  if (!value) return null;
+
+  if (value instanceof Date) return value;
+
+  // Mendukung tanggal Excel dalam bentuk angka serial.
+  if (typeof value === "number") {
+    return new Date(Date.UTC(1899, 11, 30) + value * 86400000);
+  }
+
+  const s = String(value).trim();
+
+  // Format Indonesia: DD/MM/YYYY atau DD-MM-YYYY.
+  const m = s.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/);
+
+  if (m) {
+    const d = new Date(Number(m[3]), Number(m[2])-1, Number(m[1]));
+    if (
+      d.getFullYear() !== Number(m[3]) ||
+      d.getMonth() !== Number(m[2])-1 ||
+      d.getDate() !== Number(m[1])
+    ) return null;
+    return d;
+  }
+
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+// Menghitung akumulasi penyusutan.
+function calculateDepreciation(item) {
+  const price = Number(parseRupiah(item["Harga Beli"])) || 0;
+  const life = Number(item["Masa Manfaat (Tahun)"]);
+  const bought = parsePurchaseDate(item["Tanggal Beli"]);
+
+  if (price <= 0 || life <= 0 || !bought) return 0;
+
+  const today = new Date();
+
+  let months =
+    (today.getFullYear() - bought.getFullYear()) * 12 +
+    (today.getMonth() - bought.getMonth());
+
+  if (today.getDate() < bought.getDate()) months--;
+
+  months = Math.max(0, months);
+
+  const totalMonths = life * 12;
+
+  return Math.min(
+    price,
+    Math.round(price * Math.min(months / totalMonths, 1))
+  );
+}
+
+// Menghitung nilai aset setelah penyusutan.
+function calculateNetValue(item) {
+  const price = Number(parseRupiah(item["Harga Beli"])) || 0;
+  return Math.max(0, price - calculateDepreciation(item));
+}
 
 function render(){
  const old=DATA[loc.value]["Asset Lama"], fresh=DATA[loc.value]["Asset Baru"], q=$("search").value.toLowerCase().trim();
- const filtered=rows().map((r,i)=>({r,i})).filter(x=>fields.some(f=>String(x.r[f]??"").toLowerCase().includes(q)));
- const all=[...old,...fresh], total=all.reduce((s,r)=>s+(Number(r["Harga Beli"])||0),0);
- $("count").textContent=all.length.toLocaleString("id-ID");$("value").textContent=money(total);
- $("oldCount").textContent=old.length.toLocaleString("id-ID");$("newCount").textContent=fresh.length.toLocaleString("id-ID");
+const filtered = rows()
+  .map((r,i)=>({r,i}))
+  .filter(x => displayFields.some(f => {
+    const value = calculatedFields.includes(f)
+      ? (f === "Penyusutan"
+          ? calculateDepreciation(x.r)
+          : calculateNetValue(x.r))
+      : x.r[f];
+
+    return String(value ?? "").toLowerCase().includes(q);
+  }));
+
+const all = [...old,...fresh];
+
+const total = all.reduce(
+  (s,r) => s + (Number(parseRupiah(r["Harga Beli"])) || 0),
+  0
+);
+
+const totalDep = all.reduce(
+  (s,r) => s + calculateDepreciation(r),
+  0
+);
+
+const totalNet = all.reduce(
+  (s,r) => s + calculateNetValue(r),
+  0
+);
+
+$("count").textContent = all.length.toLocaleString("id-ID");
+$("value").textContent = money(total);
+$("totalDepreciation").textContent = money(totalDep);
+$("totalNetValue").textContent = money(totalNet);
+
+$("oldCount").textContent = old.length.toLocaleString("id-ID");
+$("newCount").textContent = fresh.length.toLocaleString("id-ID");
  $("tableTitle").textContent="Daftar "+kind;$("kindTag").textContent=kind;
  $("meta").textContent=`${loc.value} • ${filtered.length} dari ${rows().length} data`;
- $("thead").innerHTML=fields.map(f=>`<th>${esc(f)}</th>`).join("");
- $("tbody").innerHTML=filtered.length?filtered.map(({r,i})=>"<tr>"+fields.map(f=>`<td contenteditable="true" spellcheck="false" data-index="${i}" data-field="${esc(f)}" title="Klik untuk mengedit">${esc(f==="Harga Beli"?formatRupiah(r[f]):(r[f]??""))}</td>`).join("")+"</tr>").join(""):`<tr><td class="empty" colspan="10">Tidak ada data yang cocok.</td></tr>`;
+$("thead").innerHTML = displayFields
+  .map(f => `<th>${esc(f)}</th>`)
+  .join("");
+
+$("tbody").innerHTML = filtered.length
+  ? filtered.map(({r,i}) => {
+      return "<tr>" + displayFields.map(f => {
+        let value;
+        const editable = !calculatedFields.includes(f);
+
+        if (f === "Penyusutan") {
+          value = formatRupiah(calculateDepreciation(r));
+        } else if (f === "Harga Setelah Penyusutan") {
+          value = formatRupiah(calculateNetValue(r));
+        } else if (f === "Harga Beli") {
+          value = formatRupiah(r[f]);
+        } else {
+          value = r[f] ?? "";
+        }
+
+        return `<td
+          ${editable ? 'contenteditable="true"' : ''}
+          spellcheck="false"
+          data-index="${i}"
+          data-field="${esc(f)}"
+          title="${editable ? 'Klik untuk mengedit' : 'Dihitung otomatis'}"
+        >${esc(value)}</td>`;
+      }).join("") + "</tr>";
+    }).join("")
+  : `<tr><td class="empty" colspan="${displayFields.length}">Tidak ada data yang cocok.</td></tr>`;
 }
 function buildTabs(){tabs.innerHTML=kinds.map(k=>`<button class="tab ${k===kind?"active":""}" data-kind="${k}">${k}</button>`).join("");tabs.querySelectorAll("button").forEach(b=>b.onclick=()=>{kind=b.dataset.kind;buildTabs();render();});}
 async function saveGroup(place, assetKind){
@@ -214,6 +383,15 @@ $("tbody").addEventListener("focusout",async e=>{
  const cell=e.target.closest('td[contenteditable="true"]');if(!cell)return;
  const index=Number(cell.dataset.index), field=cell.dataset.field;let value=cell.textContent.trim();
  if(field==="Harga Beli"){value=parseRupiah(value);if(Number.isNaN(value)){alert("Masukkan harga yang valid.");render();return;}}
+ if (field === "Masa Manfaat (Tahun)") {
+  value = Number(value);
+
+  if (!Number.isFinite(value) || value <= 0) {
+    alert("Masa manfaat harus diisi dengan angka lebih dari 0.");
+    render();
+    return;
+  }
+}
  if(field==="No" && value!==""){value=Number(value);if(!Number.isFinite(value)){alert("Nomor harus berupa angka.");render();return;}}
  rows()[index][field]=value===""?null:value;render();
  try{await saveGroup(loc.value,kind);}catch(err){status("Gagal menyimpan: "+err.message,true);console.error(err);}
@@ -221,12 +399,56 @@ $("tbody").addEventListener("focusout",async e=>{
 loc.onchange=render;$("search").oninput=render;$("print").onclick=()=>window.print();
 
 const addPanel=$("addPanel"), addFields=$("addFields");
-function makeAddForm(){addFields.innerHTML=fields.filter(f=>f!=="No").map(f=>`<label>${esc(f)}${f==="Kategori Aset"?`<input data-add="${esc(f)}" placeholder="Contoh: Elektronik">`:f==="Harga Beli"?`<input data-add="${esc(f)}" type="text" inputmode="numeric" placeholder="Rp 0">`:f==="Status Terjual"?`<select data-add="${esc(f)}"><option value="">— Pilih —</option><option>Belum Terjual</option><option>Terjual</option></select>`:`<input data-add="${esc(f)}" placeholder="Isi ${esc(f.toLowerCase())}">`}</label>`).join("");}
+function makeAddForm(){
+  addFields.innerHTML = fields
+    .filter(f => f !== "No")
+    .map(f => {
+      let control = "";
+
+      if (f === "Kategori Aset") {
+        control = `<input data-add="${esc(f)}" placeholder="Contoh: Elektronik">`;
+      } else if (f === "Harga Beli") {
+        control = `<input data-add="${esc(f)}" type="text" inputmode="numeric" placeholder="Rp 0">`;
+      } else if (f === "Masa Manfaat (Tahun)") {
+        control = `<input data-add="${esc(f)}" type="number" min="1" step="1" placeholder="Contoh: 5">`;
+      } else if (f === "Status Terjual") {
+        control = `<select data-add="${esc(f)}">
+          <option value="">— Pilih —</option>
+          <option>Belum Terjual</option>
+          <option>Terjual</option>
+        </select>`;
+      } else {
+        control = `<input data-add="${esc(f)}" placeholder="Isi ${esc(f.toLowerCase())}">`;
+      }
+
+      return `<label>${esc(f)}${control}</label>`;
+    }).join("");
+}
 $("addAsset").onclick=()=>{makeAddForm();addPanel.style.display="block";addPanel.scrollIntoView({behavior:"smooth",block:"start"});};
 $("cancelAdd").onclick=()=>addPanel.style.display="none";
 $("saveAsset").onclick=async()=>{
  const item={};fields.forEach(f=>item[f]=null);item.No=rows().reduce((m,r)=>Math.max(m,Number(r.No)||0),0)+1;
- for(const el of addFields.querySelectorAll("[data-add]")){let v=el.value.trim();if(el.dataset.add==="Harga Beli"){v=parseRupiah(v);if(Number.isNaN(v)){alert("Harga beli harus berupa angka.");el.focus();return;}}item[el.dataset.add]=v===""?null:v;}
+ for(const el of addFields.querySelectorAll("[data-add]")){let v=el.value.trim();if (el.dataset.add === "Harga Beli") {
+  v = parseRupiah(v);
+
+  if (Number.isNaN(v)) {
+    alert("Harga beli harus berupa angka.");
+    el.focus();
+    return;
+  }
+}
+
+if (el.dataset.add === "Masa Manfaat (Tahun)") {
+  v = Number(v);
+
+  if (!Number.isFinite(v) || v <= 0) {
+    alert("Masa manfaat harus diisi dengan angka lebih dari 0.");
+    el.focus();
+    return;
+  }
+}
+
+item[el.dataset.add] = v === "" ? null : v;}
  if(!item["Nama Barang"]){alert("Nama Barang wajib diisi.");return;}
  rows().push(item);render();$("saveAsset").disabled=true;
  try{await saveGroup(loc.value,kind);addPanel.style.display="none";}catch(err){alert("Gagal menyimpan ke Firebase: "+err.message);status("Gagal menyimpan: "+err.message,true);}finally{$("saveAsset").disabled=false;}
@@ -236,11 +458,25 @@ $("backup").onclick=()=>{const blob=new Blob([JSON.stringify({format:"inventaris
 $("restoreBtn").onclick=()=>$("restoreFile").click();
 $("restoreFile").onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const backup=JSON.parse(await file.text()),candidate=backup.data||backup;if(!candidate||typeof candidate!=="object")throw new Error("Struktur cadangan tidak dikenali.");for(const p of places)for(const k of kinds)if(!Array.isArray(candidate?.[p]?.[k]))throw new Error(`Data ${p} – ${k} tidak ditemukan.`);if(!confirm("Pulihkan cadangan akan mengganti seluruh data di Firebase. Lanjutkan?"))return;DATA=candidate;render();await saveAll();alert("Cadangan berhasil dipulihkan dan disimpan ke Firebase.");}catch(err){alert("Gagal memulihkan: "+err.message);status("Gagal memulihkan: "+err.message,true);}finally{e.target.value="";}};
 
-$("export").onclick=()=>{if(!window.XLSX){alert("Pustaka Excel belum termuat. Periksa koneksi internet.");return;}const book=XLSX.utils.book_new();for(const [place,groups] of Object.entries(DATA)){for(const [type,list] of Object.entries(groups)){const sheet=XLSX.utils.json_to_sheet(list,{header:fields});sheet["!cols"]=[{wch:7},{wch:22},{wch:55},{wch:18},{wch:18},{wch:18},{wch:18},{wch:22},{wch:24},{wch:22}];XLSX.utils.book_append_sheet(book,sheet,(place+" "+(type==="Asset Lama"?"Lama":"Baru")).slice(0,31));}}XLSX.writeFile(book,"Rekap_Inventaris_Aset.xlsx");};
+$("export").onclick=()=>{if(!window.XLSX){alert("Pustaka Excel belum termuat. Periksa koneksi internet.");return;}const book=XLSX.utils.book_new();for(const [place,groups] of Object.entries(DATA)){for(const [type,list] of Object.entries(groups)){const exportFields = [
+  ...fields.slice(0, 6),
+  ...calculatedFields,
+  ...fields.slice(6)
+];
+
+const exportRows = list.map(item => ({
+  ...item,
+  "Penyusutan": calculateDepreciation(item),
+  "Harga Setelah Penyusutan": calculateNetValue(item)
+}));
+
+const sheet = XLSX.utils.json_to_sheet(exportRows, {
+  header: exportFields
+});sheet["!cols"]=[{wch:7},{wch:22},{wch:55},{wch:18},{wch:18},{wch:18},{wch:18},{wch:22},{wch:24},{wch:22}];XLSX.utils.book_append_sheet(book,sheet,(place+" "+(type==="Asset Lama"?"Lama":"Baru")).slice(0,31));}}XLSX.writeFile(book,"Rekap_Inventaris_Aset.xlsx");};
 
 const canonicalFields=fields;
-function locateHeader(matrix,offset=0){for(let r=0;r<Math.min(matrix.length,20);r++){const vals=(matrix[r]||[]).slice(offset,offset+10).map(norm);if(vals.includes("namabarang"))return r;}return -1;}
-function rowsFromBlock(matrix,offset,headerRow){if(headerRow<0)return [];const header=(matrix[headerRow]||[]).slice(offset,offset+10).map(norm),map={};canonicalFields.forEach(f=>map[f]=header.indexOf(norm(f)));if(map["Nama Barang"]<0)return [];const out=[];for(let r=headerRow+1;r<matrix.length;r++){const line=matrix[r]||[],item={};canonicalFields.forEach(f=>{const ix=map[f];item[f]=ix<0?null:(line[offset+ix]??null);});if(item["Nama Barang"]!==null&&String(item["Nama Barang"]).trim()!==""){if(typeof item["Harga Beli"]==="string"){const n=Number(item["Harga Beli"].replace(/[^\d,.-]/g,"").replace(/\./g,"").replace(",","."));if(Number.isFinite(n))item["Harga Beli"]=n;}out.push(item);}}return out;}
+function locateHeader(matrix,offset=0){for(let r=0;r<Math.min(matrix.length,20);r++){const vals=(matrix[r]||[]).slice(offset,offset+fields.length).map(norm);if(vals.includes("namabarang"))return r;}return -1;}
+function rowsFromBlock(matrix,offset,headerRow){if(headerRow<0)return [];const header=(matrix[headerRow]||[]).slice(offset,offset+fields.length).map(norm),map={};canonicalFields.forEach(f=>map[f]=header.indexOf(norm(f)));if(map["Nama Barang"]<0)return [];const out=[];for(let r=headerRow+1;r<matrix.length;r++){const line=matrix[r]||[],item={};canonicalFields.forEach(f=>{const ix=map[f];item[f]=ix<0?null:(line[offset+ix]??null);});if(item["Nama Barang"]!==null&&String(item["Nama Barang"]).trim()!==""){if(typeof item["Harga Beli"]==="string"){const n=Number(item["Harga Beli"].replace(/[^\d,.-]/g,"").replace(/\./g,"").replace(",","."));if(Number.isFinite(n))item["Harga Beli"]=n;}out.push(item);}}return out;}
 async function parseWorkbook(file){const bytes=await file.arrayBuffer(),book=XLSX.read(new Uint8Array(bytes),{type:"array",cellDates:false}),result=emptyData();let recognized=0;for(const sheetName of book.SheetNames){const matrix=XLSX.utils.sheet_to_json(book.Sheets[sheetName],{header:1,defval:null,raw:true}),sn=norm(sheetName),place=places.find(p=>sn.includes(norm(p)));if(!place)continue;const k=sn.includes("baru")?"Asset Baru":sn.includes("lama")?"Asset Lama":null;if(k){const hr=locateHeader(matrix,0);if(hr>=0){result[place][k]=rowsFromBlock(matrix,0,hr);recognized++;}continue;}const left=locateHeader(matrix,0),right=locateHeader(matrix,10);if(left>=0){result[place]["Asset Lama"]=rowsFromBlock(matrix,0,left);recognized++;}if(right>=0){result[place]["Asset Baru"]=rowsFromBlock(matrix,10,right);recognized++;}}if(!recognized)throw new Error("Tidak menemukan sheet aset yang dikenali. Gunakan 6 sheet: Cimahi Lama/Baru, Bandung 2 Lama/Baru, Bandung 3 Lama/Baru; atau format sumber dengan dua tabel berdampingan.");return result;}
 $("importBtn").onclick=()=>$("importFile").click();
 $("importFile").onchange=async e=>{const file=e.target.files?.[0];if(!file)return;const btn=$("importBtn");btn.disabled=true;btn.textContent="Mengimpor…";try{let imported;if(file.name.toLowerCase().endsWith(".json")){const raw=JSON.parse(await file.text());imported=raw.data||raw;}else imported=await parseWorkbook(file);const groups=[];for(const p of places)for(const k of kinds)if(Array.isArray(imported?.[p]?.[k]))groups.push({p,k,items:imported[p][k]});if(!groups.length)throw new Error("Tidak ada kelompok data yang bisa diimpor.");if(!confirm(`Data dari ${file.name} akan menggantikan ${groups.length} kelompok data di Firebase. Lanjutkan?`))return;for(const g of groups){DATA[g.p][g.k]=g.items;await saveGroup(g.p,g.k);}render();alert(`Impor berhasil: ${groups.reduce((n,g)=>n+g.items.length,0)} aset disimpan ke Firebase.`);}catch(err){alert("Impor gagal: "+err.message);status("Impor gagal: "+err.message,true);console.error(err);}finally{btn.disabled=false;btn.textContent="Impor ke Firebase";e.target.value="";}};
