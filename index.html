@@ -319,12 +319,6 @@ function calculateNetValue(item) {
   return Math.max(0, price - depreciation);
 }
 
-// Menghitung nilai aset setelah penyusutan.
-function calculateNetValue(item) {
-  const price = Number(parseRupiah(item["Harga Beli"])) || 0;
-  return Math.max(0, price - calculateDepreciation(item));
-}
-
 function render(){
  const old=DATA[loc.value]["Asset Lama"], fresh=DATA[loc.value]["Asset Baru"], q=$("search").value.toLowerCase().trim();
 const filtered = rows()
@@ -513,15 +507,71 @@ $("importBtn").onclick=()=>$("importFile").click();
 $("importFile").onchange=async e=>{const file=e.target.files?.[0];if(!file)return;const btn=$("importBtn");btn.disabled=true;btn.textContent="Mengimpor…";try{let imported;if(file.name.toLowerCase().endsWith(".json")){const raw=JSON.parse(await file.text());imported=raw.data||raw;}else imported=await parseWorkbook(file);const groups=[];for(const p of places)for(const k of kinds)if(Array.isArray(imported?.[p]?.[k]))groups.push({p,k,items:imported[p][k]});if(!groups.length)throw new Error("Tidak ada kelompok data yang bisa diimpor.");if(!confirm(`Data dari ${file.name} akan menggantikan ${groups.length} kelompok data di Firebase. Lanjutkan?`))return;for(const g of groups){DATA[g.p][g.k]=g.items;await saveGroup(g.p,g.k);}render();alert(`Impor berhasil: ${groups.reduce((n,g)=>n+g.items.length,0)} aset disimpan ke Firebase.`);}catch(err){alert("Impor gagal: "+err.message);status("Impor gagal: "+err.message,true);console.error(err);}finally{btn.disabled=false;btn.textContent="Impor ke Firebase";e.target.value="";}};
 
 // Satu listener realtime untuk seluruh koleksi: perubahan laptop tampil di HP tanpa refresh.
-function startRealtimeSync(){
- if(unsubscribe)unsubscribe();
- unsubscribe=onSnapshot(collection(db,"inventaris_aset"),snap=>{
-   const cloud=emptyData();let found=0;
-   snap.forEach(d=>{const v=d.data();if(cloud[v.lokasi]&&kinds.includes(v.jenisAset)&&Array.isArray(v.items)){cloud[v.lokasi][v.jenisAset]=v.items;found++;}});
-   if(found>0){DATA=cloud;render();status(`Terhubung • ${found} dari 6 kelompok data tersinkron secara langsung.`);}
-   else {status("Firebase terhubung, tetapi belum ada data inventaris di Firestore.");}
-   ready=true;
- },err=>{status("Gagal membaca Firestore: "+err.message,true);console.error(err);});
+function startRealtimeSync() {
+  if (unsubscribe) unsubscribe();
+
+  status("Menghubungkan ke Firebase...");
+
+  unsubscribe = onSnapshot(
+    collection(db, "inventaris_aset"),
+
+    snap => {
+      const cloud = emptyData();
+      let found = 0;
+
+      snap.forEach(d => {
+        const v = d.data();
+
+        // Cari kelompok berdasarkan ID dokumen Firestore.
+        const match = places.flatMap(p =>
+          kinds.map(k => ({
+            place: p,
+            kind: k,
+            id: docId(p, k)
+          }))
+        ).find(x => x.id === d.id);
+
+        // Gunakan metadata sebagai alternatif jika ID tidak cocok.
+        const place = match?.place || v.lokasi;
+        const assetKind = match?.kind || v.jenisAset;
+
+        if (
+          cloud[place] &&
+          kinds.includes(assetKind) &&
+          Array.isArray(v.items)
+        ) {
+          cloud[place][assetKind] = v.items;
+          found++;
+        }
+      });
+
+      // Jangan mengganti data lokal jika tidak ada dokumen valid.
+      if (found > 0) {
+        DATA = cloud;
+        render();
+
+        status(
+          `Terhubung • ${found} dari 6 kelompok data berhasil dimuat.`
+        );
+      } else {
+        status(
+          `Firebase merespons, tetapi tidak ditemukan dokumen inventaris yang sesuai. Jumlah dokumen: ${snap.size}.`,
+          true
+        );
+      }
+
+      ready = true;
+    },
+
+    err => {
+      status(
+        "Gagal membaca Firestore: " + err.message,
+        true
+      );
+
+      console.error("Kesalahan Firestore:", err);
+    }
+  );
 }
 buildTabs();render();
 try{startRealtimeSync();}catch(err){status("Gagal memulai sinkronisasi: "+err.message,true);console.error(err);}
