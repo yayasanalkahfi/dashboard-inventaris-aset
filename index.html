@@ -203,6 +203,7 @@ const fields = [
   "Nama Barang",
   "Tanggal Beli",
   "Harga Beli",
+  "Nilai Residu",
   "Masa Manfaat (Tahun)",
   "Status Terjual",
   "Tanggal Jual",
@@ -283,13 +284,24 @@ function parsePurchaseDate(value) {
 // Menghitung akumulasi penyusutan.
 function calculateDepreciation(item) {
   const price = parseRupiah(item["Harga Beli"]);
+
+  // Nilai residu kosong dianggap nol.
+  const residual = Math.min(
+    price,
+    Math.max(0, parseRupiah(item["Nilai Residu"]))
+  );
+
   const life = Number(item["Masa Manfaat (Tahun)"]);
   const bought = parsePurchaseDate(item["Tanggal Beli"]);
 
-  // Cegah hasil NaN akibat data tidak lengkap.
   if (!Number.isFinite(price) || price <= 0) return 0;
   if (!Number.isFinite(life) || life <= 0) return 0;
   if (!bought || Number.isNaN(bought.getTime())) return 0;
+
+  // Dasar penyusutan setelah dikurangi nilai residu.
+  const depreciableBase = price - residual;
+
+  if (depreciableBase <= 0) return 0;
 
   const today = new Date();
 
@@ -306,10 +318,13 @@ function calculateDepreciation(item) {
   const totalMonths = life * 12;
 
   const depreciation = Math.round(
-    price * Math.min(months / totalMonths, 1)
+    depreciableBase * Math.min(months / totalMonths, 1)
   );
 
-  return Math.min(price, Math.max(0, depreciation));
+  return Math.min(
+    depreciableBase,
+    Math.max(0, depreciation)
+  );
 }
 
 function calculateNetValue(item) {
@@ -318,7 +333,6 @@ function calculateNetValue(item) {
 
   return Math.max(0, price - depreciation);
 }
-
 function render(){
  const old=DATA[loc.value]["Asset Lama"], fresh=DATA[loc.value]["Asset Baru"], q=$("search").value.toLowerCase().trim();
 const filtered = rows()
@@ -375,8 +389,8 @@ $("tbody").innerHTML = filtered.length
           value = formatRupiah(calculateDepreciation(r));
         } else if (f === "Harga Setelah Penyusutan") {
           value = formatRupiah(calculateNetValue(r));
-        } else if (f === "Harga Beli") {
-          value = formatRupiah(r[f]);
+        } else if (f === "Harga Beli" || f === "Nilai Residu") {
+  value = formatRupiah(r[f]);
         } else {
           value = r[f] ?? "";
         }
@@ -407,7 +421,32 @@ async function saveAll(){
 $("tbody").addEventListener("focusout",async e=>{
  const cell=e.target.closest('td[contenteditable="true"]');if(!cell)return;
  const index=Number(cell.dataset.index), field=cell.dataset.field;let value=cell.textContent.trim();
- if(field==="Harga Beli"){value=parseRupiah(value);if(Number.isNaN(value)){alert("Masukkan harga yang valid.");render();return;}}
+ if (
+  field === "Harga Beli" ||
+  field === "Nilai Residu"
+) {
+  value = parseRupiah(value);
+
+  if (!Number.isFinite(value) || value < 0) {
+    alert("Masukkan nominal yang valid.");
+    render();
+    return;
+  }
+
+  const currentPrice = field === "Harga Beli"
+    ? value
+    : parseRupiah(rows()[index]["Harga Beli"]);
+
+  const currentResidual = field === "Nilai Residu"
+    ? value
+    : parseRupiah(rows()[index]["Nilai Residu"]);
+
+  if (currentResidual > currentPrice) {
+    alert("Nilai residu tidak boleh lebih besar dari harga beli.");
+    render();
+    return;
+  }
+}
  if (field === "Masa Manfaat (Tahun)") {
   value = Number(value);
 
@@ -432,8 +471,8 @@ function makeAddForm(){
 
       if (f === "Kategori Aset") {
         control = `<input data-add="${esc(f)}" placeholder="Contoh: Elektronik">`;
-      } else if (f === "Harga Beli") {
-        control = `<input data-add="${esc(f)}" type="text" inputmode="numeric" placeholder="Rp 0">`;
+     } else if (f === "Harga Beli" || f === "Nilai Residu") {
+  control = `<input data-add="${esc(f)}" type="text" inputmode="numeric" placeholder="Rp 0">`;
       } else if (f === "Masa Manfaat (Tahun)") {
         control = `<input data-add="${esc(f)}" type="number" min="1" step="1" placeholder="Contoh: 5">`;
       } else if (f === "Status Terjual") {
@@ -453,13 +492,28 @@ $("addAsset").onclick=()=>{makeAddForm();addPanel.style.display="block";addPanel
 $("cancelAdd").onclick=()=>addPanel.style.display="none";
 $("saveAsset").onclick=async()=>{
  const item={};fields.forEach(f=>item[f]=null);item.No=rows().reduce((m,r)=>Math.max(m,Number(r.No)||0),0)+1;
- for(const el of addFields.querySelectorAll("[data-add]")){let v=el.value.trim();if (el.dataset.add === "Harga Beli") {
+ for(const el of addFields.querySelectorAll("[data-add]")){let v=el.value.trim();if (
+  el.dataset.add === "Harga Beli" ||
+  el.dataset.add === "Nilai Residu"
+) {
   v = parseRupiah(v);
 
-  if (Number.isNaN(v)) {
-    alert("Harga beli harus berupa angka.");
+  if (!Number.isFinite(v) || v < 0) {
+    alert("Nominal harga dan nilai residu harus valid.");
     el.focus();
     return;
+  }
+
+  if (el.dataset.add === "Nilai Residu") {
+    const hargaBeli = parseRupiah(
+      addFields.querySelector('[data-add="Harga Beli"]').value
+    );
+
+    if (v > hargaBeli) {
+      alert("Nilai residu tidak boleh lebih besar dari harga beli.");
+      el.focus();
+      return;
+    }
   }
 }
 
@@ -501,7 +555,11 @@ const sheet = XLSX.utils.json_to_sheet(exportRows, {
 
 const canonicalFields=fields;
 function locateHeader(matrix,offset=0){for(let r=0;r<Math.min(matrix.length,20);r++){const vals=(matrix[r]||[]).slice(offset,offset+fields.length).map(norm);if(vals.includes("namabarang"))return r;}return -1;}
-function rowsFromBlock(matrix,offset,headerRow){if(headerRow<0)return [];const header=(matrix[headerRow]||[]).slice(offset,offset+fields.length).map(norm),map={};canonicalFields.forEach(f=>map[f]=header.indexOf(norm(f)));if(map["Nama Barang"]<0)return [];const out=[];for(let r=headerRow+1;r<matrix.length;r++){const line=matrix[r]||[],item={};canonicalFields.forEach(f=>{const ix=map[f];item[f]=ix<0?null:(line[offset+ix]??null);});if(item["Nama Barang"]!==null&&String(item["Nama Barang"]).trim()!==""){if(typeof item["Harga Beli"]==="string"){const n=Number(item["Harga Beli"].replace(/[^\d,.-]/g,"").replace(/\./g,"").replace(",","."));if(Number.isFinite(n))item["Harga Beli"]=n;}out.push(item);}}return out;}
+function rowsFromBlock(matrix,offset,headerRow){if(headerRow<0)return [];const header=(matrix[headerRow]||[]).slice(offset,offset+fields.length).map(norm),map={};canonicalFields.forEach(f=>map[f]=header.indexOf(norm(f)));if(map["Nama Barang"]<0)return [];const out=[];for(let r=headerRow+1;r<matrix.length;r++){const line=matrix[r]||[],item={};canonicalFields.forEach(f=>{const ix=map[f];item[f]=ix<0?null:(line[offset+ix]??null);});if(item["Nama Barang"]!==null&&String(item["Nama Barang"]).trim()!==""){["Harga Beli", "Nilai Residu"].forEach(field => {
+  if (item[field] !== null && item[field] !== undefined) {
+    item[field] = parseRupiah(item[field]);
+  }
+});out.push(item);}}return out;}
 async function parseWorkbook(file){const bytes=await file.arrayBuffer(),book=XLSX.read(new Uint8Array(bytes),{type:"array",cellDates:false}),result=emptyData();let recognized=0;for(const sheetName of book.SheetNames){const matrix=XLSX.utils.sheet_to_json(book.Sheets[sheetName],{header:1,defval:null,raw:true}),sn=norm(sheetName),place=places.find(p=>sn.includes(norm(p)));if(!place)continue;const k=sn.includes("baru")?"Asset Baru":sn.includes("lama")?"Asset Lama":null;if(k){const hr=locateHeader(matrix,0);if(hr>=0){result[place][k]=rowsFromBlock(matrix,0,hr);recognized++;}continue;}const left=locateHeader(matrix,0),right=locateHeader(matrix,10);if(left>=0){result[place]["Asset Lama"]=rowsFromBlock(matrix,0,left);recognized++;}if(right>=0){result[place]["Asset Baru"]=rowsFromBlock(matrix,10,right);recognized++;}}if(!recognized)throw new Error("Tidak menemukan sheet aset yang dikenali. Gunakan 6 sheet: Cimahi Lama/Baru, Bandung 2 Lama/Baru, Bandung 3 Lama/Baru; atau format sumber dengan dua tabel berdampingan.");return result;}
 $("importBtn").onclick=()=>$("importFile").click();
 $("importFile").onchange=async e=>{const file=e.target.files?.[0];if(!file)return;const btn=$("importBtn");btn.disabled=true;btn.textContent="Mengimpor…";try{let imported;if(file.name.toLowerCase().endsWith(".json")){const raw=JSON.parse(await file.text());imported=raw.data||raw;}else imported=await parseWorkbook(file);const groups=[];for(const p of places)for(const k of kinds)if(Array.isArray(imported?.[p]?.[k]))groups.push({p,k,items:imported[p][k]});if(!groups.length)throw new Error("Tidak ada kelompok data yang bisa diimpor.");if(!confirm(`Data dari ${file.name} akan menggantikan ${groups.length} kelompok data di Firebase. Lanjutkan?`))return;for(const g of groups){DATA[g.p][g.k]=g.items;await saveGroup(g.p,g.k);}render();alert(`Impor berhasil: ${groups.reduce((n,g)=>n+g.items.length,0)} aset disimpan ke Firebase.`);}catch(err){alert("Impor gagal: "+err.message);status("Impor gagal: "+err.message,true);console.error(err);}finally{btn.disabled=false;btn.textContent="Impor ke Firebase";e.target.value="";}};
